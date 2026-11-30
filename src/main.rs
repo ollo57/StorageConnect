@@ -40,10 +40,10 @@ const SETTINGS_FILE: &str = "settings.json";
 
     axum::serve(tcp, router).await.unwrap();
 
-        fn load_setting() -> Result<Value, Box<dyn std::error::Error>> {
+        fn load_setting() -> Result<HashMap<String, serde_json::Value>, Box<dyn std::error::Error>> {
             let file_path = Path::new(SETTINGS_FILE);
             let file_content = std::fs::read_to_string(file_path)?;
-            let parsed_data: Value = serde_json::from_str(&file_content)?;
+            let parsed_data: HashMap<String, serde_json::Value> = serde_json::from_str(&file_content)?;
             Ok(parsed_data)
         }
 
@@ -51,7 +51,10 @@ const SETTINGS_FILE: &str = "settings.json";
             let file_path = Path::new(SETTINGS_FILE);
             let mut file = File::create(file_path)?;
             serde_json::to_writer_pretty(&mut file, settings)?;
+
+            let settings = load_setting();
             Ok(())
+
         }
 
 
