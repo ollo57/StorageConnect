@@ -53,6 +53,7 @@ const SETTINGS_FILE: &str = "settings.json";
             serde_json::to_writer_pretty(&mut file, settings)?;
 
             let settings = load_setting();
+            if (settings == )
             Ok(())
 
         }
