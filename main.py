@@ -28,7 +28,7 @@ def load_settings():
                 return json.load(f)
         except:
             return {}
-    return {}
+    return {}   
 
 def save_settings(settings):
     with open(SETTINGS_FILE, 'w') as f:
