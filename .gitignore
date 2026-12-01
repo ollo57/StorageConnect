@@ -9,7 +9,7 @@ wheels/
 # Virtual environments
 .venv
 /uploads
-
+users.json
 # Added by cargo
 
 /target

@@ -17,19 +17,21 @@
     <div id="login-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
         <div class="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full mx-4">
             <h1 class="text-2xl font-bold text-gray-800 mb-2 text-center">StorageConnect</h1>
-            <p class="text-gray-500 mb-6 text-center text-sm">Enter the Friend Key to access your cloud.</p>
+            <p id="auth-description" class="text-gray-500 mb-6 text-center text-sm">Log in with your account to access your cloud.</p>
 
-            <div class="space-y-4">
+            <form id="auth-form" class="space-y-4" onsubmit="submitAuth(event)">
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1 text-center">Friend Key</label>
-                    <input type="password" id="key-input" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-center text-xl tracking-widest" placeholder="••••••••">
+                    <label for="username-input" class="block text-sm font-medium text-gray-700 mb-1">Username</label>
+                    <input type="text" id="username-input" minlength="3" maxlength="32" autocomplete="username" required class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Choose a username">
                 </div>
-                <div class="opacity-40 text-center">
-                    <p class="text-[10px] text-gray-400 uppercase tracking-tighter">Your Device ID: <span id="id-preview">...</span></p>
-                    <input type="hidden" id="id-input">
+                <div>
+                    <label for="password-input" class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <input type="password" id="password-input" minlength="8" maxlength="128" autocomplete="current-password" required class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="At least 8 characters">
                 </div>
-                <button onclick="login()" class="w-full bg-blue-600 text-white font-bold py-4 rounded-xl hover:bg-blue-700 transition shadow-lg text-lg">Connect to Cloud</button>
-            </div>
+                <p id="auth-error" class="hidden text-sm text-center text-red-600" role="alert"></p>
+                <button id="auth-submit" type="submit" class="w-full bg-blue-600 text-white font-bold py-4 rounded-xl hover:bg-blue-700 transition shadow-lg text-lg">Log In</button>
+                <button id="auth-toggle" type="button" onclick="toggleAuthMode()" class="w-full text-sm font-semibold text-blue-600 hover:text-blue-800">Create an account</button>
+            </form>
         </div>
     </div>
 
@@ -93,76 +95,95 @@
     </div>
 
     <script>
-        let friendKey = '';
-        let deviceId = '';
-
-        window.onload = async () => {
-            const savedKey = localStorage.getItem('friendKey');
-            let savedId = localStorage.getItem('deviceId');
-
-            // --- AUTO DEVICE IDENTIFICATION ---
-            if (!savedId) {
-                // Generates a random 4-digit ID for this device
-                const randomId = Math.floor(1000 + Math.random() * 9000);
-                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-                const prefix = isIOS ? 'iPhone' : 'Web';
-                savedId = `${prefix}-${randomId}`;
-                localStorage.setItem('deviceId', savedId);
-            }
-
-            deviceId = savedId;
-            document.getElementById('id-input').value = savedId;
-            document.getElementById('id-preview').innerText = savedId;
-
-            if (savedKey) {
-                friendKey = savedKey;
-                showDashboard();
-            }
-        };
-
-        async function verifySession(key, id) {
-            try {
-                const res = await fetch('/verify', {
-                    headers: { 'Friend-Key': key, 'Device-Id': id }
-                });
-                return res.ok;
-            } catch (e) { return false; }
-        }
+        let sessionToken = '';
+        let username = '';
+        let signupMode = false;
 
         function showDashboard() {
             document.getElementById('login-overlay').classList.add('hidden');
             document.getElementById('main-content').classList.remove('hidden');
-            document.getElementById('user-display').innerText = deviceId;
+            document.getElementById('user-display').innerText = username;
             fetchFiles();
         }
 
-        function login() {
-            const key = document.getElementById('key-input').value;
-            if (!key) return alert('Please enter the Friend Key');
-
-            localStorage.setItem('friendKey', key);
-            friendKey = key;
-            showDashboard();
+        function toggleAuthMode() {
+            signupMode = !signupMode;
+            document.getElementById('auth-description').innerText = signupMode
+                ? 'Create an account. An admin must approve it before you can log in.'
+                : 'Log in with your account to access your cloud.';
+            document.getElementById('auth-submit').innerText = signupMode ? 'Sign Up' : 'Log In';
+            document.getElementById('auth-toggle').innerText = signupMode
+                ? 'Already have an account? Log in'
+                : 'Create an account';
+            document.getElementById('password-input').autocomplete = signupMode ? 'new-password' : 'current-password';
+            document.getElementById('auth-error').classList.add('hidden');
         }
 
-        function logout() {
-            // Only clear the Friend Key, but KEEP the Device ID
-            localStorage.removeItem('friendKey');
-            location.reload();
+        async function submitAuth(event) {
+            event.preventDefault();
+            const errorElement = document.getElementById('auth-error');
+            const credentials = {
+                username: document.getElementById('username-input').value.trim(),
+                password: document.getElementById('password-input').value
+            };
+            const endpoint = signupMode ? '/signup' : '/login';
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(credentials)
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error(result.error || 'Unable to continue.');
+                }
+                if (signupMode) {
+                    signupMode = false;
+                    document.getElementById('auth-description').innerText = 'Log in with your account to access your cloud.';
+                    document.getElementById('auth-submit').innerText = 'Log In';
+                    document.getElementById('auth-toggle').innerText = 'Create an account';
+                    document.getElementById('password-input').autocomplete = 'current-password';
+                    document.getElementById('password-input').value = '';
+                    errorElement.innerText = result.message;
+                    errorElement.classList.remove('hidden', 'text-red-600');
+                    errorElement.classList.add('text-blue-700');
+                    return;
+                }
+                sessionToken = result.token;
+                username = result.username;
+                showDashboard();
+            } catch (error) {
+                errorElement.innerText = error.message || 'Unable to reach the server.';
+                errorElement.classList.remove('hidden', 'text-blue-700');
+                errorElement.classList.add('text-red-600');
+            }
+        }
+
+        function authHeaders() {
+            return { 'Authorization': `Bearer ${sessionToken}` };
+        }
+
+        async function logout() {
+            const token = sessionToken;
+            sessionToken = '';
+            username = '';
+            document.getElementById('main-content').classList.add('hidden');
+            document.getElementById('login-overlay').classList.remove('hidden');
+            if (token) {
+                try {
+                    await fetch('/logout', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+                } catch (error) {
+                    console.error('Unable to close server session', error);
+                }
+            }
         }
 
         async function fetchFiles() {
             const grid = document.getElementById('file-grid');
             try {
-                const res = await fetch('/files', {
-                    headers: { 'Friend-Key': friendKey, 'Device-Id': deviceId }
-                });
-
-                if (res.status === 403) {
-                    alert("Waiting for admin approval! Your ID is: " + deviceId);
-                    return;
-                }
-
+                const res = await fetch('/files', { headers: authHeaders() });
+                if (res.status === 401) return logout();
+                if (!res.ok) throw new Error((await res.json()).error || 'Unable to list files.');
                 const files = await res.json();
                 grid.innerHTML = files.length ? '' : '<p class="col-span-full text-center text-gray-400 py-12">No files backed up yet.</p>';
 
@@ -175,23 +196,16 @@
                     const card = document.createElement('div');
                     card.className = 'bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden file-card relative group transition transform hover:-translate-y-1';
 
-                    let preview = `
-                        <div class="h-32 bg-gray-50 flex items-center justify-center text-gray-300">
-                            <i class="fa-solid fa-file-lines text-3xl"></i>
-                        </div>`;
+                    const preview = document.createElement('div');
+                    preview.className = 'h-32 bg-gray-50 flex items-center justify-center text-gray-300';
+                    preview.innerHTML = '<i class="fa-solid fa-file-lines text-3xl"></i>';
 
-                    if (isImage) {
-                        preview = `<img src="/download/${file.name}?key=${friendKey}&device=${deviceId}" class="h-32 w-full object-cover" loading="lazy">`;
-                    } else if (isVideo) {
-                        preview = `
-                            <div class="h-32 bg-gray-900 flex items-center justify-center text-white">
-                                <i class="fa-solid fa-play text-xl opacity-50"></i>
-                            </div>`;
+                    if (isVideo) {
+                        preview.className = 'h-32 bg-gray-900 flex items-center justify-center text-white';
+                        preview.innerHTML = '<i class="fa-solid fa-play text-xl opacity-50"></i>';
                     } else if (isRawImage) {
-                        preview = `
-                            <div class="h-32 bg-blue-50 flex items-center justify-center text-blue-300">
-                                <i class="fa-solid fa-camera text-3xl"></i>
-                            </div>`;
+                        preview.className = 'h-32 bg-blue-50 flex items-center justify-center text-blue-300';
+                        preview.innerHTML = '<i class="fa-solid fa-camera text-3xl"></i>';
                     }
 
                     const sizeDisplay = file.size > 1024 * 1024
@@ -199,19 +213,53 @@
                         : (file.size / 1024).toFixed(0) + ' KB';
 
                     card.innerHTML = `
-                        ${preview}
                         <div class="p-3">
-                            <p class="text-xs font-medium text-gray-800 truncate" title="${file.name}">${file.name}</p>
+                            <p class="file-name text-xs font-medium text-gray-800 truncate"></p>
                             <p class="text-[10px] text-gray-400 mt-1">${sizeDisplay}</p>
                         </div>
-                        <a href="/download/${file.name}?key=${friendKey}&device=${deviceId}" download class="absolute top-2 right-2 bg-black bg-opacity-50 text-white p-2 rounded-full opacity-0 download-btn transition hover:bg-blue-600">
+                        <button type="button" class="download-btn absolute top-2 right-2 bg-black bg-opacity-50 text-white p-2 rounded-full opacity-0 transition hover:bg-blue-600" aria-label="Download file">
                             <i class="fa-solid fa-download text-xs"></i>
-                        </a>
+                        </button>
                     `;
+                    card.prepend(preview);
+                    card.querySelector('.file-name').textContent = file.name;
+                    card.querySelector('.file-name').title = file.name;
+                    card.querySelector('.download-btn').addEventListener('click', () => downloadFile(file.name));
                     grid.appendChild(card);
+                    if (isImage) loadImagePreview(file.name, preview);
                 });
             } catch (e) {
                 console.error(e);
+            }
+        }
+
+        async function downloadFile(filename) {
+            try {
+                const response = await fetch(`/download/${encodeURIComponent(filename)}`, { headers: authHeaders() });
+                if (response.status === 401) return logout();
+                if (!response.ok) throw new Error('Unable to download file.');
+                const url = URL.createObjectURL(await response.blob());
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                link.click();
+                URL.revokeObjectURL(url);
+            } catch (error) {
+                alert(error.message || 'Unable to download file.');
+            }
+        }
+
+        async function loadImagePreview(filename, container) {
+            try {
+                const response = await fetch(`/download/${encodeURIComponent(filename)}`, { headers: authHeaders() });
+                if (!response.ok) return;
+                const image = document.createElement('img');
+                image.src = URL.createObjectURL(await response.blob());
+                image.className = 'h-32 w-full object-cover';
+                image.loading = 'lazy';
+                container.replaceWith(image);
+            } catch (error) {
+                console.error('Unable to load image preview', error);
             }
         }
 
@@ -257,7 +305,7 @@
                 try {
                     const res = await fetch('/upload', {
                         method: 'POST',
-                        headers: { 'Friend-Key': friendKey, 'Device-Id': deviceId },
+                        headers: authHeaders(),
                         body: formData
                     });
 
